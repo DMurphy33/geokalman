@@ -20,6 +20,7 @@ Conventions used throughout this package:
 
 from ._api import GeoKalman
 from ._ellipse import confidence_scale, cov_to_ellipse, ellipse_to_cov
+from ._frames import enu_to_geodetic, geodetic_to_enu
 from ._result import Result
 from ._track import Track
 
@@ -32,4 +33,6 @@ __all__ = [
     "ellipse_to_cov",
     "cov_to_ellipse",
     "confidence_scale",
+    "geodetic_to_enu",
+    "enu_to_geodetic",
 ]

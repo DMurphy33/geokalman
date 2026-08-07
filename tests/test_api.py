@@ -167,6 +167,13 @@ def test_mismatched_lengths_raise():
         )
 
 
+def test_frame_helpers_are_public():
+    east, north = gk.geodetic_to_enu(37.51, -122.0, 37.5, -122.0)
+    lat, lon = gk.enu_to_geodetic(east, north, 37.5, -122.0)
+    assert float(lat) == pytest.approx(37.51, abs=1e-9)
+    assert float(lon) == pytest.approx(-122.0, abs=1e-9)
+
+
 def test_estimator_is_reusable_across_tracks():
     est = gk.GeoKalman(q=0.02)
     first, _, _ = make_track(n=30, seed=1)
