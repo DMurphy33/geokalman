@@ -131,9 +131,13 @@ An estimator is a plain dataclass, so it is reusable across tracks and
 
 ## Example notebook
 
-`notebooks/trajectory_smoothing_demo.ipynb` builds a synthetic vessel track,
-corrupts it with realistic error ellipses, smooths it, and compares truth,
-observations, and estimate on a map.
+`notebooks/trajectory_smoothing_demo.ipynb` is a quick start: it fakes a vessel
+track inbound through the Golden Gate, corrupts it with realistic error
+ellipses, smooths it, and compares truth, observations, and estimate on a map.
+
+The map panels fetch basemap tiles at run time (see `notebooks/basemap.py`, a
+demo helper that needs only pillow and requests), so those cells want a network
+connection.
 
 ```bash
 uv sync --group notebooks
