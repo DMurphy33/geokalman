@@ -8,8 +8,8 @@ from test_filter import make_track
 
 def test_at_sample_times_reproduces_plain_smooth():
     track, _, _ = make_track(n=60)
-    plain = gk.smooth(track, q=0.01)
-    queried = gk.smooth(track, q=0.01, at=track.time)
+    plain = gk.GeoKalman(q=0.01).smooth(track)
+    queried = gk.GeoKalman(q=0.01).smooth(track, at=track.time)
 
     assert np.allclose(queried.lat, plain.lat, atol=1e-12)
     assert np.allclose(queried.lon, plain.lon, atol=1e-12)
@@ -19,7 +19,7 @@ def test_at_sample_times_reproduces_plain_smooth():
 def test_at_resamples_to_a_regular_grid():
     track, _, _ = make_track(n=100, duration=1000.0)
     grid = np.arange(0.0, 1000.0, 25.0)
-    res = gk.smooth(track, q=0.01, at=grid)
+    res = gk.GeoKalman(q=0.01).smooth(track, at=grid)
 
     assert len(res) == grid.size
     assert np.array_equal(res.time, grid)
@@ -29,8 +29,8 @@ def test_at_resamples_to_a_regular_grid():
 def test_at_preserves_query_order():
     track, _, _ = make_track(n=40, duration=400.0)
     unordered = np.array([300.0, 50.0, 200.0])
-    res = gk.smooth(track, q=0.01, at=unordered)
-    ordered = gk.smooth(track, q=0.01, at=np.sort(unordered))
+    res = gk.GeoKalman(q=0.01).smooth(track, at=unordered)
+    ordered = gk.GeoKalman(q=0.01).smooth(track, at=np.sort(unordered))
 
     assert np.array_equal(res.time, unordered)
     # Same instants, just reported in the caller's order.
@@ -44,8 +44,8 @@ def test_uncertainty_inflates_across_a_gap():
     times = np.concatenate([np.arange(0.0, 500.0, 10.0), np.arange(3500.0, 4000.0, 10.0)])
     track, _, _ = make_track(times=times, sigma=20.0)
 
-    mid_gap = gk.smooth(track, q=0.05, at=np.array([2000.0]))
-    at_sample = gk.smooth(track, q=0.05, at=np.array([250.0]))
+    mid_gap = gk.GeoKalman(q=0.05).smooth(track, at=np.array([2000.0]))
+    at_sample = gk.GeoKalman(q=0.05).smooth(track, at=np.array([250.0]))
 
     assert mid_gap.semi_major[0] > 5.0 * at_sample.semi_major[0]
 
@@ -55,7 +55,7 @@ def test_uncertainty_peaks_in_the_middle_of_a_gap():
     track, _, _ = make_track(times=times, sigma=20.0)
 
     probe = np.array([600.0, 1200.0, 2000.0, 2800.0, 3400.0])
-    res = gk.smooth(track, q=0.05, at=probe)
+    res = gk.GeoKalman(q=0.05).smooth(track, at=probe)
     assert np.argmax(res.semi_major) == 2
 
 
@@ -69,14 +69,14 @@ def test_duplicate_timestamps_are_fused_not_dropped():
         confidence="sigma",
     )
     dup = gk.Track(semi_major=np.full(4, 100.0), **kwargs)
-    res_dup = gk.smooth(dup, q=0.01)
+    res_dup = gk.GeoKalman(q=0.01).smooth(dup)
 
     single = gk.Track(
         lat=lat[[0, 1, 3]], lon=lon[[0, 1, 3]], time=times[[0, 1, 3]],
         semi_major=np.full(3, 100.0), semi_minor=np.full(3, 100.0),
         orientation=np.zeros(3), confidence="sigma",
     )
-    res_single = gk.smooth(single, q=0.01)
+    res_single = gk.GeoKalman(q=0.01).smooth(single)
 
     # Fusing two independent 100 m fixes must beat using just one of them.
     assert len(res_dup) == 3
@@ -89,8 +89,8 @@ def test_gating_rejects_an_outlier():
     # Displace one posit by roughly 2 km.
     track.lat[30] += 0.018
 
-    ungated = gk.smooth(track, q=1e-3)
-    gated = gk.smooth(track, q=1e-3, gate=13.8)
+    ungated = gk.GeoKalman(q=1e-3).smooth(track)
+    gated = gk.GeoKalman(q=1e-3, gate=13.8).smooth(track)
 
     assert gated.gated.any()
     assert not ungated.gated.any()
@@ -107,12 +107,12 @@ def test_datetime64_times_round_trip():
         semi_major=np.full(5, 50.0), semi_minor=np.full(5, 50.0),
         orientation=np.zeros(5), confidence="sigma",
     )
-    res = gk.smooth(track, q=0.01)
+    res = gk.GeoKalman(q=0.01).smooth(track)
     assert np.issubdtype(np.asarray(res.time).dtype, np.datetime64)
     assert np.array_equal(res.time.astype("datetime64[s]"), times)
 
     query = base + np.array([45, 200]).astype("timedelta64[s]")
-    resampled = gk.smooth(track, q=0.01, at=query)
+    resampled = gk.GeoKalman(q=0.01).smooth(track, at=query)
     assert len(resampled) == 2
 
 
@@ -125,7 +125,7 @@ def test_mismatched_time_representation_raises():
         orientation=np.zeros(5), confidence="sigma",
     )
     with pytest.raises(TypeError):
-        gk.smooth(track, q=0.01, at=np.array([1.0, 2.0]))
+        gk.GeoKalman(q=0.01).smooth(track, at=np.array([1.0, 2.0]))
 
 
 def test_unsorted_input_is_sorted():
@@ -165,3 +165,40 @@ def test_mismatched_lengths_raise():
             lat=[37.5, 37.6], lon=[-122.0], time=[0.0, 10.0],
             semi_major=[10.0, 10.0], semi_minor=[5.0, 5.0], orientation=[0.0, 0.0],
         )
+
+
+def test_estimator_is_reusable_across_tracks():
+    est = gk.GeoKalman(q=0.02)
+    first, _, _ = make_track(n=30, seed=1)
+    second, _, _ = make_track(n=30, seed=2)
+    assert len(est.smooth(first)) == 30
+    assert len(est.smooth(second)) == 30
+    # Config is unchanged by use.
+    assert est.q == 0.02 and est.gate is None
+
+
+def test_estimator_config_is_visible_and_replaceable():
+    import dataclasses
+
+    est = gk.GeoKalman(q=0.5, gate=13.8)
+    assert "q=0.5" in repr(est)
+    strict = dataclasses.replace(est, gate=4.0)
+    assert strict.gate == 4.0 and est.gate == 13.8
+
+
+def test_no_module_level_filter_shadowing_the_builtin():
+    assert not hasattr(gk, "filter")
+    assert not hasattr(gk, "smooth")
+
+
+@pytest.mark.parametrize(
+    "kwargs,message",
+    [
+        (dict(q=-1.0), "non-negative"),
+        (dict(gate=0.0), "positive"),
+        (dict(initial_speed_std=-5.0), "positive"),
+    ],
+)
+def test_estimator_validation(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        gk.GeoKalman(**kwargs)

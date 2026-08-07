@@ -29,7 +29,8 @@ track = gk.Track(
     confidence=0.95,            # axes describe a 95% ellipse
 )
 
-res = gk.smooth(track, q=0.1)
+est = gk.GeoKalman(q=0.1)     # tuning lives on the estimator, set once
+res = est.smooth(track)
 
 res.lat, res.lon                                   # smoothed position
 res.semi_major, res.semi_minor, res.orientation    # posterior ellipse, same convention
@@ -40,7 +41,7 @@ From a polars DataFrame, and back:
 
 ```python
 track = gk.Track.from_polars(df, lat="lat", lon="lon", time="ts")
-out = gk.smooth(track, q=0.1).to_polars()
+out = gk.GeoKalman(q=0.1).smooth(track).to_polars()
 ```
 
 ### Resampling to arbitrary times
@@ -49,7 +50,7 @@ Pass `at=` to evaluate the trajectory at times you choose:
 
 ```python
 grid = np.arange(t0, t1, 60.0)
-res = gk.smooth(track, q=0.1, at=grid)
+res = est.smooth(track, at=grid)
 ```
 
 These are not interpolated between neighboring estimates. Query times are
@@ -59,8 +60,8 @@ balloons in the middle of a data gap and collapses near real observations.
 
 ### Causal filtering
 
-`gk.filter(...)` takes the same arguments but uses only measurements up to each
-estimate's own time. Use it when simulating real-time behavior; otherwise
+`est.filter(track)` takes the same arguments but uses only measurements up to
+each estimate's own time. Use it when simulating real-time behavior; otherwise
 `smooth` is strictly better.
 
 ## Conventions
@@ -88,13 +89,30 @@ constant-velocity model and produces straighter, smoother output.
 | Road vehicle | 1 – 5 |
 
 `Result.loglik` is the forward-pass log-likelihood, so you can sweep `q` and
-pick the maximum if you would rather not guess.
+pick the maximum if you would rather not guess:
+
+```python
+qs = np.logspace(-4, 1, 40)
+best = qs[np.argmax([gk.GeoKalman(q=q).filter(track).loglik for q in qs])]
+```
 
 ## Outlier rejection
 
-`gate=` sets a chi-square threshold (2 dof) on a measurement's squared
-Mahalanobis distance. Posits beyond it are excluded from the update and flagged
-in `Result.gated`. `gate=13.8` corresponds to p = 0.999.
+`GeoKalman(gate=...)` sets a chi-square threshold (2 dof) on a measurement's
+squared Mahalanobis distance. Posits beyond it are excluded from the update and
+flagged in `Result.gated`. `gate=13.8` corresponds to p = 0.999.
+
+## Estimator options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `q` | `1.0` | acceleration PSD, m²/s³ — the main tuning knob |
+| `gate` | `None` | chi-square outlier threshold, 2 dof |
+| `initial_speed_std` | `50.0` | prior std on each velocity component, m/s |
+| `initial_position_std` | `1e6` | prior std on each position component, m |
+
+An estimator is a plain dataclass, so it is reusable across tracks and
+`dataclasses.replace(est, q=0.5)` gives a variant.
 
 ## Notes on the model
 

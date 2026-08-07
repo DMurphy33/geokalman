@@ -25,7 +25,7 @@ def test_from_polars_and_back():
     track = gk.Track.from_polars(df, confidence=0.95)
     assert len(track) == df.height
 
-    out = gk.smooth(track, q=0.05).to_polars()
+    out = gk.GeoKalman(q=0.05).smooth(track).to_polars()
     assert isinstance(out, pl.DataFrame)
     assert out.height == df.height
     assert set(out.columns) == {
@@ -43,7 +43,7 @@ def test_from_polars_with_datetime_column():
         ).alias("time")
     )
     track = gk.Track.from_polars(df, confidence=0.95)
-    out = gk.smooth(track, q=0.05).to_polars()
+    out = gk.GeoKalman(q=0.05).smooth(track).to_polars()
     assert out.schema["time"] == pl.Datetime("us")
 
 
@@ -67,6 +67,6 @@ def test_lazyframe_is_collected():
 def test_resampling_round_trip_through_polars():
     track = gk.Track.from_polars(make_df())
     grid = np.arange(0.0, 1000.0, 50.0)
-    out = gk.smooth(track, q=0.05, at=grid).to_polars()
+    out = gk.GeoKalman(q=0.05).smooth(track, at=grid).to_polars()
     assert out.height == grid.size
     assert np.allclose(out["time"].to_numpy(), grid)

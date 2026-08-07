@@ -56,7 +56,7 @@ def position_error(res, true_lat, true_lon):
 
 def test_recovers_constant_velocity_track():
     track, true_lat, true_lon = make_track(sigma=50.0)
-    res = gk.smooth(track, q=1e-4)
+    res = gk.GeoKalman(q=1e-4).smooth(track)
 
     err = position_error(res, true_lat, true_lon)
     assert np.sqrt(np.mean(err**2)) < 20.0
@@ -69,8 +69,8 @@ def test_recovers_constant_velocity_track():
 
 def test_smoothing_beats_filtering():
     track, true_lat, true_lon = make_track(sigma=50.0)
-    smoothed = gk.smooth(track, q=1e-4)
-    filtered = gk.filter(track, q=1e-4)
+    smoothed = gk.GeoKalman(q=1e-4).smooth(track)
+    filtered = gk.GeoKalman(q=1e-4).filter(track)
 
     def rmse(res):
         return np.sqrt(np.mean(position_error(res, true_lat, true_lon) ** 2))
@@ -80,8 +80,8 @@ def test_smoothing_beats_filtering():
 
 def test_smoother_variance_never_exceeds_filter_variance():
     track, _, _ = make_track(n=80)
-    smoothed = gk.smooth(track, q=0.01)
-    filtered = gk.filter(track, q=0.01)
+    smoothed = gk.GeoKalman(q=0.01).smooth(track)
+    filtered = gk.GeoKalman(q=0.01).filter(track)
 
     var_s = np.diagonal(smoothed.covariance, axis1=1, axis2=2)
     var_f = np.diagonal(filtered.covariance, axis1=1, axis2=2)
@@ -90,13 +90,13 @@ def test_smoother_variance_never_exceeds_filter_variance():
 
 def test_posterior_is_tighter_than_measurements():
     track, _, _ = make_track(sigma=50.0)
-    res = gk.smooth(track, q=1e-4)
+    res = gk.GeoKalman(q=1e-4).smooth(track)
     assert np.all(res.semi_major < 50.0)
 
 
 def test_covariances_are_positive_definite():
     track, _, _ = make_track(n=50)
-    res = gk.smooth(track, q=0.1)
+    res = gk.GeoKalman(q=0.1).smooth(track)
     for cov in res.covariance:
         assert np.all(np.linalg.eigvalsh(cov) > 0.0)
 
@@ -105,8 +105,8 @@ def test_loglik_is_finite_and_prefers_correct_q():
     track, _, _ = make_track(n=120, sigma=30.0)
     # Truth is very nearly constant velocity, so a small q should fit better
     # than a wildly large one.
-    good = gk.filter(track, q=1e-3).loglik
-    bad = gk.filter(track, q=1e4).loglik
+    good = gk.GeoKalman(q=1e-3).filter(track).loglik
+    bad = gk.GeoKalman(q=1e4).filter(track).loglik
     assert np.isfinite(good) and np.isfinite(bad)
     assert good > bad
 
@@ -149,7 +149,7 @@ def test_smoother_covariance_is_statistically_calibrated():
             semi_major=np.full(n, sigma), semi_minor=np.full(n, sigma),
             orientation=np.zeros(n), confidence="sigma",
         )
-        res = gk.smooth(track, q=q_true)
+        res = gk.GeoKalman(q=q_true).smooth(track)
 
         origin = track.origin()
         ref_e, ref_n = _frames.geodetic_to_enu(true_lat, true_lon, *origin)
@@ -170,7 +170,7 @@ def test_single_posit_track():
         semi_major=[100.0], semi_minor=[50.0], orientation=[30.0],
         confidence="sigma",
     )
-    res = gk.smooth(track, q=1.0)
+    res = gk.GeoKalman(q=1.0).smooth(track)
     assert len(res) == 1
     assert res.semi_major[0] == pytest.approx(100.0, rel=1e-6)
     assert res.semi_minor[0] == pytest.approx(50.0, rel=1e-6)
@@ -184,6 +184,6 @@ def test_ellipse_orientation_survives_round_trip_through_filter():
         semi_major=[400.0], semi_minor=[25.0], orientation=[115.0],
         confidence=0.95,
     )
-    res = gk.smooth(track, q=1.0)
+    res = gk.GeoKalman(q=1.0).smooth(track)
     assert res.semi_major[0] == pytest.approx(400.0, rel=1e-6)
     assert res.orientation[0] == pytest.approx(115.0, abs=1e-6)

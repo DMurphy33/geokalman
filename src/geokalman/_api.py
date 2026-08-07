@@ -1,6 +1,8 @@
-"""Public entry points: :func:`filter` and :func:`smooth`."""
+"""Public entry point: the :class:`GeoKalman` estimator."""
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -62,7 +64,7 @@ def _build_grid(t, z, r, seconds):
     return grid, z_grid, r_grid, has_meas, np.searchsorted(grid, snapped)
 
 
-def _run(track, q, at, do_smooth, gate, initial_speed_std):
+def _run(cfg, track, at, do_smooth):
     lat0, lon0 = track.origin()
     east, north = _frames.geodetic_to_enu(track.lat, track.lon, lat0, lon0)
     z = np.column_stack([np.atleast_1d(east), np.atleast_1d(north)])
@@ -94,9 +96,10 @@ def _run(track, q, at, do_smooth, gate, initial_speed_std):
         z_grid,
         r_grid,
         has_meas,
-        q,
-        initial_speed_std=initial_speed_std,
-        gate=gate,
+        cfg.q,
+        initial_speed_std=cfg.initial_speed_std,
+        initial_position_std=cfg.initial_position_std,
+        gate=cfg.gate,
     )
 
     if do_smooth:
@@ -134,34 +137,71 @@ def _run(track, q, at, do_smooth, gate, initial_speed_std):
     )
 
 
-def smooth(track, q=1.0, at=None, gate=None, initial_speed_std=50.0):
-    """Fixed-interval (RTS) smoothing of a track.
+@dataclass
+class GeoKalman:
+    """Configured Kalman estimator for geospatial trajectories.
+
+    Holds the tuning parameters once, so a configured estimator can be reused
+    across many tracks:
+
+    >>> gk = GeoKalman(q=0.05, gate=13.8)
+    >>> result = gk.smooth(track)
 
     Parameters
     ----------
-    track : :class:`~geokalman.Track`.
-    q : acceleration power spectral density, m^2/s^3. This is the single tuning
-        knob: roughly the square of the typical unmodeled acceleration. Around
+    q : acceleration power spectral density, m^2/s^3. The main tuning knob:
+        roughly the square of the typical unmodeled acceleration. Around
         0.01-0.1 for vessels or aircraft in cruise, 1-5 for road vehicles.
-    at : optional times at which to report estimates. They are merged into the
-        filter's time grid as measurement-free steps, so the returned mean and
-        covariance are the exact posterior at those instants rather than an
-        interpolation between neighboring estimates. Must use the same time
-        representation as the track.
-    gate : optional chi-square threshold (2 dof) on squared Mahalanobis
-        distance; measurements beyond it are rejected and flagged in
-        ``Result.gated``. ``13.8`` corresponds to p = 0.999.
+        Larger values track maneuvers; smaller values trust the
+        constant-velocity model and produce straighter output.
+    gate : optional chi-square threshold (2 dof) on a measurement's squared
+        Mahalanobis distance. Measurements beyond it are excluded from the
+        update and flagged in ``Result.gated``. ``13.8`` is p = 0.999.
     initial_speed_std : prior standard deviation on each velocity component,
         m/s, used to seed the diffuse initial state.
+    initial_position_std : prior standard deviation on each position component,
+        m. The default is deliberately enormous, making the initial position
+        prior effectively uninformative.
+
+    The measurement-side convention -- ellipse orientation and confidence level
+    -- lives on :class:`~geokalman.Track`, since it describes the data rather
+    than the estimator.
     """
-    return _run(track, q, at, True, gate, initial_speed_std)
 
+    q: float = 1.0
+    gate: float | None = None
+    initial_speed_std: float = 50.0
+    initial_position_std: float = 1.0e6
 
-def filter(track, q=1.0, at=None, gate=None, initial_speed_std=50.0):
-    """Causal (forward-only) filtering of a track.
+    def __post_init__(self):
+        if self.q < 0.0:
+            raise ValueError(f"q must be non-negative, got {self.q}")
+        if self.gate is not None and self.gate <= 0.0:
+            raise ValueError(f"gate must be positive, got {self.gate}")
+        if self.initial_speed_std <= 0.0 or self.initial_position_std <= 0.0:
+            raise ValueError("initial prior standard deviations must be positive")
 
-    Same arguments as :func:`smooth`. Each estimate uses only measurements up to
-    and including its own time, which is what you want for anything simulating
-    real-time behavior; otherwise prefer :func:`smooth`.
-    """
-    return _run(track, q, at, False, gate, initial_speed_std)
+    def smooth(self, track, at=None):
+        """Fixed-interval (RTS) smoothing of a track.
+
+        Parameters
+        ----------
+        track : :class:`~geokalman.Track`.
+        at : optional times at which to report estimates. They are merged into
+            the filter's time grid as measurement-free steps, so the returned
+            mean and covariance are the exact posterior at those instants rather
+            than an interpolation between neighboring estimates. Must use the
+            same time representation as the track.
+
+        Returns a :class:`~geokalman.Result`.
+        """
+        return _run(self, track, at, True)
+
+    def filter(self, track, at=None):
+        """Causal (forward-only) filtering of a track.
+
+        Same arguments as :meth:`smooth`. Each estimate uses only measurements
+        up to and including its own time, which is what you want when
+        simulating real-time behavior; otherwise prefer :meth:`smooth`.
+        """
+        return _run(self, track, at, False)
