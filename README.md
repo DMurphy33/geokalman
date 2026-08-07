@@ -129,6 +129,17 @@ An estimator is a plain dataclass, so it is reusable across tracks and
 - **Initialization.** A diffuse prior, so the first posit's covariance is used
   exactly once and contributes no double-counted information.
 
+## Example notebook
+
+`notebooks/trajectory_smoothing_demo.ipynb` builds a synthetic vessel track,
+corrupts it with realistic error ellipses, smooths it, and compares truth,
+observations, and estimate on a map.
+
+```bash
+uv sync --group notebooks
+uv run --group notebooks jupyter lab
+```
+
 ## Development
 
 ```bash

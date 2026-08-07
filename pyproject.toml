@@ -19,6 +19,14 @@ dev = [
     "pytest>=8.0",
     "polars>=1.0",
 ]
+notebooks = [
+    "matplotlib>=3.8",
+    "folium>=0.17",
+    "ipykernel>=6.29",
+    "nbconvert>=7.16",
+    "jupyterlab>=4.2",
+    "polars>=1.0",
+]
 
 [build-system]
 requires = ["hatchling"]
