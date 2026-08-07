@@ -18,4 +18,19 @@ Conventions used throughout this package:
   discrete-time process noise for each interval.
 """
 
+from ._api import filter, smooth
+from ._ellipse import confidence_scale, cov_to_ellipse, ellipse_to_cov
+from ._result import Result
+from ._track import Track
+
 __version__ = "0.1.0"
+
+__all__ = [
+    "Track",
+    "Result",
+    "smooth",
+    "filter",
+    "ellipse_to_cov",
+    "cov_to_ellipse",
+    "confidence_scale",
+]
